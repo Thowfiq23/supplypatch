@@ -1,0 +1,97 @@
+services:
+  # --- PostgreSQL 16 + pgvector (Docker) ---
+  # NOTE: Docker is not installed on this Windows machine.
+  # Use Supabase Free Tier PostgreSQL instead (see docs/SCHEMA.md for SQL).
+  # These services are ready for when Docker becomes available.
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: supplypatch-postgres
+    environment:
+      POSTGRES_DB: supplypatch
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres_local_dev_only
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d supplypatch"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - supplypatch-net
+
+  # --- Backend (FastAPI) ---
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: supplypatch-backend
+    environment:
+      - APP_ENV=development
+      - LOG_LEVEL=DEBUG
+      - LOG_FORMAT=json
+      - CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+      - ENABLE_CHAOS_LAB=true
+      - CHAOS_LOCK_MAX_TTL_SECONDS=120
+      - POSTGRES_HOST=postgres
+      - POSTGRES_PORT=5432
+      - POSTGRES_DB=supplypatch
+      - POSTGRES_SUPERUSER=postgres
+      - POSTGRES_SUPERUSER_PASSWORD=postgres_local_dev_only
+      - DB_APP_USER=supplypatch_app
+      - DB_APP_PASSWORD=supplypatch_app_dev_pass
+      - DATABASE_URL=postgresql+asyncpg://supplypatch_app:supplypatch_app_dev_pass@postgres:5432/supplypatch
+      - DB_READONLY_USER=supplypatch_readonly
+      - DB_READONLY_PASSWORD=supplypatch_ro_dev_pass
+      - DATABASE_READONLY_URL=postgresql+asyncpg://supplypatch_readonly:supplypatch_ro_dev_pass@postgres:5432/supplypatch
+      - DB_DIAGNOSTIC_STATEMENT_TIMEOUT_MS=3000
+      - DB_APP_STATEMENT_TIMEOUT_MS=10000
+      - DB_POOL_SIZE=10
+      - DB_MAX_OVERFLOW=10
+      - LLM_PROVIDER=groq
+      - LLM_TIMEOUT_SECONDS=30
+      - LLM_MAX_RETRIES=1
+      - LLM_TEMPERATURE=0.1
+      - GROQ_API_KEY=${GROQ_API_KEY}
+      - GROQ_FALLBACK_API_KEY=${GROQ_FALLBACK_API_KEY}
+      - GROQ_MODEL=llama-3.3-70b-versatile
+      - EMBEDDING_PROVIDER=local_fastembed
+      - EMBEDDING_MODEL=BAAI/bge-small-en-v1.5
+      - EMBEDDING_DIMENSIONS=384
+      - PATCH_APPROVAL_SECRET=${PATCH_APPROVAL_SECRET}
+      - PATCH_APPROVAL_TTL_SECONDS=600
+      - RATE_LIMIT_TRIAGE_PER_MINUTE=12
+      - RATE_LIMIT_CHAOS_PER_MINUTE=20
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - supplypatch-net
+
+  # --- Frontend (Vite + React) ---
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    container_name: supplypatch-frontend
+    environment:
+      - VITE_API_BASE_URL=http://localhost:8000/api/v1
+      - VITE_APP_TITLE=SupplyPatch Control Tower
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+    networks:
+      - supplypatch-net
+
+networks:
+  supplypatch-net:
+    driver: bridge
+
+volumes:
+  postgres_data:
