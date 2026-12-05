@@ -1,6 +1,6 @@
 -- ==============================================================================
 -- SupplyPatch — Dual-Role PostgreSQL Initialization
--- Run in: Docker (postgres container) OR Supabase SQL Editor
+-- Run in: Docker (postgres container). For Supabase, use the adapted SQL in docs/SCHEMA.md section 1.2.
 -- ==============================================================================
 
 -- Extensions

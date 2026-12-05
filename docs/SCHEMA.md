@@ -1,12 +1,16 @@
 # Database Schema & Support SQL Reference (`docs/SCHEMA.md`)
 
-**Database:** PostgreSQL 16 + pgvector (Supabase Free Tier or Docker `pgvector/pgvector:pg16`)  
+**Database:** PostgreSQL 16+ (Supabase Free Tier runs PostgreSQL 17) + pgvector (Supabase or Docker `pgvector/pgvector:pg16`)  
 **Extensions:** `pgcrypto`, `vector`  
 **Migrations:** Alembic (`backend/alembic/`)
 
 ---
 
-## 1. Dual-Role Initialization (`docker/init-db.sql` or Supabase SQL Editor)
+## 1. Dual-Role Initialization
+
+### 1.1 Local Docker (PostgreSQL 16)
+
+Run `docker/init-db.sql` automatically via the Postgres container entrypoint, or execute it manually:
 
 ```sql
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
@@ -31,16 +35,67 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO supplypatch_app;
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
     GRANT USAGE, SELECT ON SEQUENCES TO supplypatch_app;
-
-ALTER DEFAULT PRIVILEGES FOR ROLE supplypatch_app IN SCHEMA public
-    GRANT SELECT ON TABLES TO supplypatch_readonly;
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
     GRANT SELECT ON TABLES TO supplypatch_readonly;
 
 GRANT pg_read_all_stats TO supplypatch_readonly;
 ALTER ROLE supplypatch_readonly SET default_transaction_read_only = on;
 ALTER ROLE supplypatch_readonly SET statement_timeout = '3000ms';
+ALTER ROLE supplypatch_app SET statement_timeout = '10000ms';
 ```
+
+### 1.2 Supabase Free Tier (PostgreSQL 17 + pgvector)
+
+Supabase's database is named `postgres` (not `supplypatch`), and the `postgres` role has `CREATEROLE` / `CREATEDB` but is **not** a superuser. Run this adapted SQL in the Supabase SQL Editor, replacing the placeholder passwords with strong URL-safe values (and store the same values in `.env`):
+
+```sql
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+CREATE EXTENSION IF NOT EXISTS vector;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'supplypatch_app') THEN
+        CREATE ROLE supplypatch_app LOGIN PASSWORD 'REPLACE_APP_PASSWORD';
+    ELSE
+        ALTER ROLE supplypatch_app WITH LOGIN PASSWORD 'REPLACE_APP_PASSWORD';
+    END IF;
+    IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'supplypatch_readonly') THEN
+        CREATE ROLE supplypatch_readonly LOGIN PASSWORD 'REPLACE_READONLY_PASSWORD';
+    ELSE
+        ALTER ROLE supplypatch_readonly WITH LOGIN PASSWORD 'REPLACE_READONLY_PASSWORD';
+    END IF;
+END
+$$;
+
+GRANT CONNECT ON DATABASE postgres TO supplypatch_app, supplypatch_readonly;
+GRANT USAGE, CREATE ON SCHEMA public TO supplypatch_app;
+GRANT USAGE ON SCHEMA public TO supplypatch_readonly;
+
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO supplypatch_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+    GRANT USAGE, SELECT ON SEQUENCES TO supplypatch_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+    GRANT SELECT ON TABLES TO supplypatch_readonly;
+
+ALTER ROLE supplypatch_readonly SET default_transaction_read_only = on;
+ALTER ROLE supplypatch_readonly SET statement_timeout = '3000ms';
+ALTER ROLE supplypatch_app SET statement_timeout = '10000ms';
+```
+
+> **Supabase caveats:** `GRANT pg_read_all_stats` is omitted because the Supabase `postgres` role is not a superuser and cannot grant predefined roles. The app role's `statement_timeout` is set at the role level because Supavisor transaction mode does not reliably preserve session-level startup parameters. The `ALTER DEFAULT PRIVILEGES FOR ROLE supplypatch_app` line from the Docker setup is unnecessary on Supabase because Alembic migrations run as `postgres` through `DIRECT_URL`.
+
+### 1.3 Supabase Connection Pooler (IPv4)
+
+| Purpose | Pooler | Port | Role | URL |
+|---|---|---|---|---|
+| App / readonly runtime | Transaction mode (Supavisor) | `6543` | `supplypatch_app.<project-ref>` / `supplypatch_readonly.<project-ref>` | `DATABASE_URL`, `DATABASE_READONLY_URL` |
+| Alembic migrations | Session mode | `5432` | `postgres.<project-ref>` | `DIRECT_URL` |
+
+- Append `?ssl=require&prepared_statement_cache_size=0` to transaction-pooler URLs. Named prepared statements are not safe in transaction mode; SQLAlchemy's asyncpg dialect disables its cache when `prepared_statement_cache_size=0`.
+- Use the session pooler for DDL/migrations; it supports prepared statements and session state.
+- Percent-encode special characters in passwords in every URL (`#` -> `%23`, `@` -> `%40`, `/` -> `%2F`).
+- The pooler username is `<database-role>.<project-ref>`, not just the role name.
 
 > **Important Alembic Note:** At the end of migration `0001_initial_schema.py`, explicitly run `GRANT SELECT ON ALL TABLES IN SCHEMA public TO supplypatch_readonly;` so existing tables are guaranteed readable regardless of which role executed `alembic upgrade head`.
 

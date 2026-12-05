@@ -1,6 +1,6 @@
 # Testing & Verification Strategy (`docs/TESTING_STRATEGY.md`)
 
-SupplyPatch enforces a **4-layer verification pyramid** so **OpenCode (DeepSeek V4 + Nemotron 3.5 Super VL)** and **Antigravity (Groq (fallback account) 4 Hydrogen)** can validate every change fast, deterministically, and without burning LLM API quotas.
+SupplyPatch enforces a **4-layer verification pyramid** so **OpenCode (DeepSeek V4 + Nemotron 3.5 Super VL)** can validate every change fast, deterministically, and without burning LLM API quotas.
 
 ---
 

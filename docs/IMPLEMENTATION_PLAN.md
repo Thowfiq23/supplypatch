@@ -13,35 +13,41 @@
   - **Scope:** `pgvector/pgvector:pg16` with healthcheck, `init-db.sql` creating `supplypatch_app` & `supplypatch_readonly` roles (`default_transaction_read_only = on`, `3000ms` timeout).
   - **Verify:** `make up-db && docker compose exec postgres psql -U supplypatch_readonly -d supplypatch -c "SELECT 1;"`
 
-- [ ] **T0.2 — Backend Core Config, Dual Async Engines, Logging & Health**
+- [x] **T0.2 — Backend Core Config, Dual Async Engines, Logging & Health**
   - **Model:** OpenCode (`DeepSeek V4`)
   - **Files:** `backend/app/main.py`, `backend/app/core/config.py`, `backend/app/core/database.py`, `backend/app/core/logging.py`, `backend/app/core/errors.py`, `backend/app/api/v1/health.py`
   - **Scope:** `pydantic-settings` config (`ENABLE_CHAOS_LAB: bool = False`), dual `AsyncEngine` pools (`app_engine`, `readonly_engine`), `CorrelationIdMiddleware`, standardized JSON error envelope, JSON `structlog`, `/api/v1/health`.
   - **Verify:** `make lint-backend && make typecheck-backend`
 
-- [ ] **T0.3 — SQLAlchemy 2.0 Models & Initial Alembic Migration**
+- [x] **T0.3 — SQLAlchemy 2.0 Models & Initial Alembic Migration**
   - **Model:** OpenCode (`DeepSeek V4`) *(Backup: OpenCode + Nemotron 3.5 Super VL if pgvector/generated `tsvector` Alembic syntax trips up)*
   - **Files:** `backend/app/models/__init__.py`, `backend/app/models/wms.py`, `backend/app/models/support.py`, `backend/alembic/env.py`, `backend/alembic/versions/0001_initial_schema.py`
   - **Scope:** All 12 tables, constraints, GIN/HNSW indexes from `docs/SCHEMA.md`, plus explicit `GRANT SELECT ON ALL TABLES` to `supplypatch_readonly`.
   - **Verify:** `make migrate` succeeds cleanly; all 12 tables exist in PostgreSQL.
 
-- [ ] **T0.4 — Idempotent Seed Script & 5 Detailed SOP Runbooks**
+- [x] **T0.4 - Idempotent Seed Script & 5 Detailed SOP Runbooks**
   - **Model:** OpenCode (`DeepSeek V4`)
   - **Files:** `backend/app/scripts/seed_db.py`, `runbooks/SOP-LOCK-001.md`, `runbooks/SOP-INV-002.md`, `runbooks/SOP-EDI-003.md`, `runbooks/SOP-PERF-004.md`, `runbooks/SOP-SLA-005.md`
   - **Scope:** Idempotent baseline seed (3 warehouses, 10 SKUs, 30 inventory rows, 12 orders with zero initial ATP drift) + 5 realistic enterprise SOP markdown files (Symptoms, Diagnostic SQL, Remediation, Rollback, Escalation).
   - **Verify:** Run `make seed` twice back-to-back with zero errors or duplicate rows.
 
+- [x] **T0.5 — Local Embedding Provider & SOP Runbook Indexer**
+  - **Model:** OpenCode (`DeepSeek V4`)
+  - **Files:** `backend/app/copilot/embeddings.py`, `backend/app/scripts/index_runbooks.py`, `backend/tests/unit/test_embeddings.py`
+  - **Scope:** `local_fastembed` (`BAAI/bge-small-en-v1.5`, 384-dim) + deterministic `mock` provider; idempotent in-place embedding of all 5 seeded SOP runbooks into `sop_runbooks.embedding`; verified with pgvector cosine (`<=>`) and PostgreSQL full-text (`@@`) queries.
+  - **Verify:** Run `python -m app.scripts.index_runbooks` twice; all 5 `sop_runbooks` rows have non-null 384-dim embeddings and cosine/FTS probes return `SOP-LOCK-001`.
+
 ---
 
 ## Phase 1 — Security Foundations & WMS/OMS Core (Days 3–6)
 
-- [ ] **T1.1 — 3-Layer `sqlglot` AST Guard, Redactor & HMAC Approval Tokens**
+- [x] **T1.1 — 3-Layer `sqlglot` AST Guard, Redactor & HMAC Approval Tokens**
   - **Model:** OpenCode (`DeepSeek V4`)
   - **Files:** `backend/app/safety/sql_guard.py`, `backend/app/safety/redactor.py`, `backend/app/safety/approval.py`, `backend/tests/unit/test_sql_guard.py`, `backend/tests/unit/test_redactor.py`, `backend/tests/unit/test_approval_token.py`
   - **Scope:** Strict `sqlglot` parser rejecting writable CTEs, DML, locking, forbidden PG functions, and missing/excessive `LIMIT`; recursive secret/PII redactor; HMAC-SHA256 signer/verifier.
   - **Verify:** `make test-unit`
 
-- [ ] **T1.2 — WMS/OMS Service, Order State Machine & Operational Routes**
+- [x] **T1.2 — WMS/OMS Service, Order State Machine & Operational Routes**
   - **Model:** OpenCode (`DeepSeek V4`)
   - **Files:** `backend/app/schemas/wms.py`, `backend/app/services/wms_service.py`, `backend/app/api/v1/wms.py`, `backend/tests/unit/test_order_state.py`
   - **Scope:** Warehouse, Inventory (computed ATP + low-stock flags), Orders CRUD/allocation with deterministic `(warehouse_id, sku_id)` row lock ordering, ledger writes, strict state-transition validation.
@@ -63,13 +69,13 @@
 
 ## Phase 2 — Chaos Fault Injection Lab (Days 7–9)
 
-- [ ] **T2.1 — Chaos Lab Router & Scenarios `INC-02`, `INC-03`, `INC-05` + Reset**
+- [x] **T2.1 — Chaos Lab Router & Scenarios `INC-02`, `INC-03`, `INC-05` + Reset**
   - **Model:** OpenCode (`DeepSeek V4`)
   - **Files:** `backend/app/services/chaos_service.py`, `backend/app/api/v1/chaos.py`, `backend/tests/integration/test_chaos_toggle.py`
   - **Scope:** Conditional router mount (`ENABLE_CHAOS_LAB`), `/chaos/reset`, and injectors for Negative ATP (`INC-02`), Malformed EDI (`INC-03`), and Chennai Stockout + Expedited SLA risk (`INC-05`).
   - **Verify:** `make test-int -k test_chaos_toggle`
 
-- [ ] **T2.2 — Async Row-Lock Simulator (`INC-01`) & Slow Batch Timeout (`INC-04`)**
+- [x] **T2.2 — Async Row-Lock Simulator (`INC-01`) & Slow Batch Timeout (`INC-04`)**
   - **Model:** OpenCode (`DeepSeek V4`)
   - **Files:** `backend/app/services/chaos_locks.py`, updates to `backend/app/services/chaos_service.py`, `backend/tests/integration/test_chaos_locks.py`
   - **Scope:** Dedicated managed asyncpg lock-holder registry with automatic 120s rollback/release + clean manual release handle for `RELEASE_STALE_LOCK_AND_REQUEUE` & `/chaos/reset`, plus `INC-04` slow-query timeout injector.
@@ -79,25 +85,25 @@
 
 ## Phase 3 — Hybrid Runbook RAG & 5-Node LangGraph Triage Copilot (Days 10–14)
 
-- [ ] **T3.1 — Local Embeddings (`fastembed`), SOP Indexer & Hybrid Search**
+- [x] **T3.1 — Local Embeddings (`fastembed`), SOP Indexer & Hybrid Search**
   - **Model:** OpenCode (`DeepSeek V4`)
   - **Files:** `backend/app/copilot/embeddings.py`, `backend/app/scripts/index_runbooks.py`, `backend/app/copilot/retriever.py`, `backend/app/api/v1/runbooks.py`, `backend/tests/integration/test_runbook_search.py`
   - **Scope:** `local_fastembed` (`BAAI/bge-small-en-v1.5`, 384-dim) + `mock` embedder; upsert script; hybrid FTS + cosine similarity + exact error-code boost retriever (zero-division safe).
   - **Verify:** `make index-runbooks && make test-int -k test_runbook_search`
 
-- [ ] **T3.2 — Pluggable LLM Client (`groq`/`gemini`/`mock`) & Pydantic Retry Wrapper**
+- [x] **T3.2 — Pluggable LLM Client (`groq`/`mock`) & Pydantic Retry Wrapper**
   - **Model:** OpenCode (`DeepSeek V4`)
   - **Files:** `backend/app/schemas/triage.py`, `backend/app/copilot/llm_client.py`, `backend/tests/unit/test_schemas.py`
   - **Scope:** Async `LLMClient` with strict JSON validation, 1 automatic Pydantic error-feedback retry, graceful fallback to `MANUAL_ESCALATION_ONLY`, and deterministic mock fixtures for all 5 scenarios.
   - **Verify:** `make test-unit -k test_schemas`
 
-- [ ] **T3.3 — Read-Only Diagnostic Toolkit & Blast Radius Calculator**
+- [x] **T3.3 — Read-Only Diagnostic Toolkit & Blast Radius Calculator**
   - **Model:** OpenCode (`DeepSeek V4`)
   - **Files:** `backend/app/copilot/diagnostics.py`, `backend/tests/integration/test_db_roles.py`
   - **Scope:** Executes whitelisted SQL templates via `sql_guard` + `readonly_engine` and calculates `BlastRadius`.
   - **Verify:** `make test-int -k test_db_roles`
 
-- [ ] **T3.4 — 5-Node LangGraph Workflow & Deterministic Safety Critic**
+- [x] **T3.4 — 5-Node LangGraph Workflow & Deterministic Safety Critic**
   - **Model:** OpenCode (`DeepSeek V4`)
   - **Files:** `backend/app/copilot/nodes.py`, `backend/app/copilot/graph.py`, `backend/app/api/v1/triage.py`, `backend/tests/unit/test_triage_graph_mock.py`
   - **Scope:** Wire `collect_context -> run_readonly_diagnostics -> retrieve_runbooks -> synthesize_triage_plan -> safety_critic_gate`, persist `triage_runs`, expose `POST /api/v1/incidents/{id}/triage` with rate limit.
