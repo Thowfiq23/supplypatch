@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="SupplyPatch">
+  <rect width="64" height="64" rx="14" fill="#0b1115"/>
+  <path d="M17 20h22l8 8v16H25l-8-8V20Z" fill="none" stroke="#f5b142" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M23 32h18M23 38h12" stroke="#f5b142" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="45" cy="44" r="4" fill="#5eead4"/>
+</svg>

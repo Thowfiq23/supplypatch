@@ -350,7 +350,7 @@ async def test_reset_restores_baseline_after_all_injections(
     assert reset.status_code == 200, reset.text
     body = reset.json()
     assert body["status"] == "RESET"
-    assert body["restored_inventory_rows"] == 3
+    assert body["restored_inventory_rows"] == 4
     assert body["removed_orders"] == 1
     assert body["cleared_dlq_rows"] == 3
     assert body["cleared_incident_logs"] == 3
@@ -390,7 +390,7 @@ async def test_reset_restores_baseline_after_all_injections(
     assert repeated_body["removed_orders"] == 0
     assert repeated_body["cleared_dlq_rows"] == 0
     assert repeated_body["cleared_incident_logs"] == 0
-    assert repeated_body["restored_inventory_rows"] == 3
+    assert repeated_body["restored_inventory_rows"] == 4
     assert (await _inventory_state("WH-CHN-01", "SKU-1002")).allocated_qty == 1
 
 

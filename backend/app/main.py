@@ -9,10 +9,14 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.api.v1.audit import router as audit_router
 from app.api.v1.dashboard import router as dashboard_router
 from app.api.v1.dlq import router as dlq_router
+from app.api.v1.dry_run import router as dry_run_router
 from app.api.v1.health import router as health_router
 from app.api.v1.incidents import router as incidents_router
+from app.api.v1.integrations import router as integrations_router
+from app.api.v1.patches import router as patches_router
 from app.api.v1.runbooks import router as runbooks_router
 from app.api.v1.triage import router as triage_router
 from app.api.v1.wms import router as wms_router
@@ -110,11 +114,15 @@ def create_app() -> FastAPI:
     # --- Routers ---
     app.include_router(health_router, prefix="/api/v1")
     app.include_router(incidents_router, prefix="/api/v1")
+    app.include_router(dry_run_router, prefix="/api/v1")
+    app.include_router(patches_router, prefix="/api/v1")
     app.include_router(triage_router, prefix="/api/v1")
     app.include_router(dashboard_router, prefix="/api/v1")
     app.include_router(wms_router, prefix="/api/v1")
+    app.include_router(integrations_router, prefix="/api/v1")
     app.include_router(dlq_router, prefix="/api/v1")
     app.include_router(runbooks_router, prefix="/api/v1")
+    app.include_router(audit_router, prefix="/api/v1")
 
     # --- Chaos Lab: conditionally mounted ONLY when ENABLE_CHAOS_LAB=true ---
     if settings.enable_chaos_lab:

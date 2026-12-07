@@ -51,7 +51,7 @@ __all__ = [
     "build_llm_client",
 ]
 
-DEFAULT_GROQ_MODEL = "llama-3.3-70b-versatile"
+DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b"
 MAX_SCHEMA_RETRIES = 1
 MAX_RUNBOOK_CONTENT_CHARS = 4_000
 MAX_EVIDENCE_CHARS = 12_000

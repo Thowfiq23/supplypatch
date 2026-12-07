@@ -1,4 +1,4 @@
-"""Read-only integration dead-letter queue routes."""
+"""Integration dead-letter queue inspection and idempotent replay routes."""
 
 from __future__ import annotations
 
@@ -8,8 +8,8 @@ from uuid import UUID
 from fastapi import APIRouter, Query
 
 from app.core.errors import NotFoundError
-from app.schemas.dlq import DlqRead, DlqStatus
-from app.services import query_service
+from app.schemas.dlq import DlqRead, DlqReplayRequest, DlqStatus
+from app.services import dlq_service, query_service
 
 router = APIRouter(prefix="/dlq", tags=["dlq"])
 
@@ -33,3 +33,12 @@ async def get_dlq_entry(dlq_id: UUID) -> DlqRead:
             details={"dlq_id": str(dlq_id)},
         )
     return entry
+
+
+@router.post("/{dlq_id}/replay", response_model=DlqRead)
+async def replay_dlq_entry(
+    dlq_id: UUID,
+    payload: DlqReplayRequest,
+) -> DlqRead:
+    """Validate a patched payload and replay it once into the order pipeline."""
+    return await dlq_service.replay_dlq_entry(dlq_id, payload.patched_payload)

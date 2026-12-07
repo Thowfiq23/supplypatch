@@ -98,7 +98,7 @@ class Settings(BaseSettings):
 
     groq_api_key: str = Field(alias="GROQ_API_KEY")
     groq_fallback_api_key: str = Field("", alias="GROQ_FALLBACK_API_KEY")
-    groq_model: str = Field("llama-3.3-70b-versatile", alias="GROQ_MODEL")
+    groq_model: str = Field("openai/gpt-oss-120b", alias="GROQ_MODEL")
 
     # --- Runbook Hybrid RAG Embeddings (local fastembed, zero API cost) ---
     # Options: local_fastembed | mock (tests always override to mock)

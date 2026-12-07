@@ -39,7 +39,7 @@ from app.schemas.chaos import (
     ImplementedChaosScenarioId,
 )
 from app.schemas.common import LogLevel
-from app.services import chaos_locks
+from app.services import chaos_locks, incident_service
 
 __all__ = [
     "is_statement_timeout_error",
@@ -99,7 +99,7 @@ _STOCKOUT_SLA_MINUTES = 30
 # Baseline seed value for WH-CHN-01 / SKU-1008 (no baseline shipments).
 _STOCKOUT_BASELINE_ON_HAND = 60
 
-_RESET_ALLOCATION_SKUS = frozenset({"SKU-1002", "SKU-1003"})
+_RESET_ALLOCATION_SKUS = frozenset({"SKU-1001", "SKU-1002", "SKU-1003"})
 
 _CHAOS_DLQ_KEYS = (
     "chaos-inc03-qty-string",
@@ -269,6 +269,13 @@ async def reset_chaos() -> ChaosResetResponse:
             .all()
         )
         incident_ids = [incident.id for incident in incidents]
+        incident_keys = [incident.incident_key for incident in incidents]
+        ledger_result = await session.execute(
+            delete(InventoryLedger).where(
+                InventoryLedger.reason_code == "PATCH_RECONCILE",
+                InventoryLedger.reference_id.in_(incident_keys),
+            )
+        )
         triage_result = await session.execute(
             delete(TriageRun).where(TriageRun.incident_id.in_(incident_ids))
         )
@@ -288,6 +295,7 @@ async def reset_chaos() -> ChaosResetResponse:
         restored_inventory_rows=response.restored_inventory_rows,
         removed_orders=response.removed_orders,
         cleared_dlq_rows=response.cleared_dlq_rows,
+        cleared_ledger_rows=_rowcount(ledger_result),
         released_lock_holders=released_lock_holders,
     )
     return response
@@ -782,29 +790,17 @@ async def _append_chaos_log(
     message: str,
     context: dict[str, Any],
 ) -> None:
-    """Append one idempotent correlated incident log row."""
-    existing = (
-        await session.execute(
-            select(IncidentLog.id).where(
-                IncidentLog.incident_id == incident.id,
-                IncidentLog.correlation_id == correlation_id,
-                IncidentLog.event == event,
-            )
-        )
-    ).scalar_one_or_none()
-    if existing is not None:
-        return
-    session.add(
-        IncidentLog(
-            incident_id=incident.id,
-            correlation_id=correlation_id,
-            service="chaos-lab",
-            level=level,
-            event=event,
-            message=message,
-            context_json=context,
-            created_at=datetime.now(UTC),
-        )
+    """Append one idempotent, redacted correlated incident log row."""
+    await incident_service.emit_incident_log(
+        session,
+        incident=incident,
+        correlation_id=correlation_id,
+        service="chaos-lab",
+        level=level,
+        event=event,
+        message=message,
+        context=context,
+        dedupe=True,
     )
 
 
@@ -885,7 +881,7 @@ async def _restore_negative_atp_order(session: AsyncSession, now: datetime) -> N
 
 
 async def _restore_inventory(session: AsyncSession, now: datetime) -> int:
-    """Restore the Chennai rows mutated by INC-02 and INC-05."""
+    """Restore the Chennai rows mutated by INC-01, INC-02, and INC-05."""
     warehouse = await _load_warehouse(session, _STOCKOUT_WAREHOUSE_CODE)
     inventory_rows = (
         (

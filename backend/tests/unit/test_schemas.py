@@ -187,7 +187,7 @@ def test_llm_plan_result_enforces_fallback_invariants() -> None:
     result = LLMPlanResult(
         plan=fallback_plan,
         provider="groq",
-        model="llama-3.3-70b-versatile",
+        model="openai/gpt-oss-120b",
         attempts=2,
         used_fallback_plan=True,
         fallback_reason="validation_error",
@@ -198,7 +198,7 @@ def test_llm_plan_result_enforces_fallback_invariants() -> None:
         LLMPlanResult(
             plan=fallback_plan,
             provider="groq",
-            model="llama-3.3-70b-versatile",
+            model="openai/gpt-oss-120b",
             attempts=2,
             used_fallback_plan=True,
         )
@@ -208,7 +208,7 @@ def test_llm_plan_result_enforces_fallback_invariants() -> None:
         LLMPlanResult(
             plan=TriagePlanOutput.model_validate(_valid_plan()),
             provider="groq",
-            model="llama-3.3-70b-versatile",
+            model="openai/gpt-oss-120b",
             attempts=1,
             used_fallback_plan=True,
             fallback_reason="validation_error",
@@ -219,7 +219,7 @@ def test_llm_plan_result_enforces_fallback_invariants() -> None:
         LLMPlanResult(
             plan=TriagePlanOutput.model_validate(_valid_plan()),
             provider="groq",
-            model="llama-3.3-70b-versatile",
+            model="openai/gpt-oss-120b",
             attempts=1,
             fallback_reason="validation_error",
         )

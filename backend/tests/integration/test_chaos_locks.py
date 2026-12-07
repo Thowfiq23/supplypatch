@@ -230,7 +230,7 @@ async def test_inc01_reset_releases_lock_and_removes_stuck_orders(
     assert body["cleared_incident_logs"] == 2
     assert body["cleared_dlq_rows"] == 0
     assert body["cleared_triage_runs"] == 0
-    assert body["restored_inventory_rows"] == 3
+    assert body["restored_inventory_rows"] == 4
 
     assert chaos_locks.get_lock_snapshot("INC-01") is None
     assert await _lock_rows(pid) == 0

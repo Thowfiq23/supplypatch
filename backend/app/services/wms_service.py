@@ -31,85 +31,33 @@ from app.schemas.common import OrderPriority, OrderStatus
 from app.schemas.wms import OrderCreate, OrderItemRead, OrderRead
 from app.services.order_state import assert_transition_allowed, available_to_promise
 
-__all__ = ["create_order", "update_order_status"]
+__all__ = ["create_order", "create_order_in_session", "update_order_status"]
 
 logger = get_logger(__name__)
 
 
-async def create_order(payload: OrderCreate) -> OrderRead:
+async def create_order(
+    payload: OrderCreate,
+    *,
+    external_order_ref: str | None = None,
+) -> OrderRead:
     """Create an order and attempt allocation in one transaction.
 
     The order moves ``CREATED -> ALLOCATING`` and then to ``ALLOCATED`` when
     every line can be fulfilled, or ``BACKORDERED`` when any line is short.
     """
-    now = datetime.now(UTC)
-    result: OrderRead | None = None
-
     try:
         async with app_session_factory() as session, session.begin():
-            skus_by_code = await _load_skus_by_code(
+            result = await create_order_in_session(
                 session,
-                [item.sku_code for item in payload.items],
+                payload,
+                external_order_ref=external_order_ref,
             )
-            missing_codes = sorted({item.sku_code for item in payload.items} - set(skus_by_code))
-            if missing_codes:
-                raise AppValidationError(
-                    "One or more SKU codes do not exist.",
-                    details={"sku_codes": missing_codes},
-                )
-
-            warehouse = await _select_warehouse(
-                session,
-                ship_to_city=payload.ship_to_city,
-                skus_by_code=skus_by_code,
-            )
-            order = Order(
-                order_number=await _next_order_number(session, now),
-                customer_name=payload.customer_name,
-                ship_to_city=payload.ship_to_city,
-                assigned_warehouse_id=warehouse.id,
-                priority=payload.priority,
-                status="CREATED",
-                sla_due_at=payload.sla_due_at,
-                created_at=now,
-                updated_at=now,
-            )
-            session.add(order)
-            await session.flush()
-
-            skus_by_id = {sku.id: sku for sku in skus_by_code.values()}
-            items = [
-                OrderItem(
-                    order_id=order.id,
-                    sku_id=skus_by_code[item.sku_code].id,
-                    ordered_qty=item.ordered_qty,
-                    allocated_qty=0,
-                )
-                for item in payload.items
-            ]
-            session.add_all(items)
-            await session.flush()
-
-            assert_transition_allowed("CREATED", "ALLOCATING")
-            order.status = "ALLOCATING"
-            await session.flush()
-
-            allocated = await _attempt_allocation(session, order, items, now)
-            target_status: OrderStatus = "ALLOCATED" if allocated else "BACKORDERED"
-            assert_transition_allowed("ALLOCATING", target_status)
-            order.status = target_status
-            order.updated_at = now
-            await session.flush()
-
-            result = _to_order_read(order, items, skus_by_id)
     except IntegrityError as exc:
         raise ConflictError(
             "Order creation conflicted with an existing order.",
             details={"reason": "unique_constraint"},
         ) from exc
-
-    if result is None:
-        raise ConflictError("Order creation did not produce a response.")
 
     logger.info(
         "order_created",
@@ -120,6 +68,77 @@ async def create_order(payload: OrderCreate) -> OrderRead:
         ),
     )
     return result
+
+
+async def create_order_in_session(
+    session: AsyncSession,
+    payload: OrderCreate,
+    *,
+    external_order_ref: str | None = None,
+    now: datetime | None = None,
+) -> OrderRead:
+    """Create an order inside a caller-owned transaction.
+
+    DLQ replay uses this helper so the order insert, allocation, ledger rows,
+    and the DLQ status update commit or roll back together.
+    """
+    created_at = datetime.now(UTC) if now is None else now
+    skus_by_code = await _load_skus_by_code(
+        session,
+        [item.sku_code for item in payload.items],
+    )
+    missing_codes = sorted({item.sku_code for item in payload.items} - set(skus_by_code))
+    if missing_codes:
+        raise AppValidationError(
+            "One or more SKU codes do not exist.",
+            details={"sku_codes": missing_codes},
+        )
+
+    warehouse = await _select_warehouse(
+        session,
+        ship_to_city=payload.ship_to_city,
+        skus_by_code=skus_by_code,
+    )
+    order = Order(
+        order_number=await _next_order_number(session, created_at),
+        external_order_ref=external_order_ref,
+        customer_name=payload.customer_name,
+        ship_to_city=payload.ship_to_city,
+        assigned_warehouse_id=warehouse.id,
+        priority=payload.priority,
+        status="CREATED",
+        sla_due_at=payload.sla_due_at,
+        created_at=created_at,
+        updated_at=created_at,
+    )
+    session.add(order)
+    await session.flush()
+
+    skus_by_id = {sku.id: sku for sku in skus_by_code.values()}
+    items = [
+        OrderItem(
+            order_id=order.id,
+            sku_id=skus_by_code[item.sku_code].id,
+            ordered_qty=item.ordered_qty,
+            allocated_qty=0,
+        )
+        for item in payload.items
+    ]
+    session.add_all(items)
+    await session.flush()
+
+    assert_transition_allowed("CREATED", "ALLOCATING")
+    order.status = "ALLOCATING"
+    await session.flush()
+
+    allocated = await _attempt_allocation(session, order, items, created_at)
+    target_status: OrderStatus = "ALLOCATED" if allocated else "BACKORDERED"
+    assert_transition_allowed("ALLOCATING", target_status)
+    order.status = target_status
+    order.updated_at = created_at
+    await session.flush()
+
+    return _to_order_read(order, items, skus_by_id)
 
 
 async def update_order_status(order_id: UUID, target_status: OrderStatus) -> OrderRead:

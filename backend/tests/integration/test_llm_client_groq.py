@@ -22,7 +22,7 @@ from app.schemas.triage import (
 
 pytestmark = pytest.mark.integration
 
-MODEL = "llama-3.3-70b-versatile"
+MODEL = "openai/gpt-oss-120b"
 PRIMARY_KEY = "gsk_primary" + ("a" * 30)
 FALLBACK_KEY = "gsk_fallback" + ("b" * 30)
 

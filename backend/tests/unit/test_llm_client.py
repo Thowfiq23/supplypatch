@@ -165,7 +165,7 @@ def test_build_llm_client_selects_mock_provider() -> None:
 
 def test_build_llm_client_rejects_unknown_provider() -> None:
     with pytest.raises(ValueError, match="Unsupported LLM provider"):
-        build_llm_client("gemini")  # type: ignore[arg-type]
+        build_llm_client("unknown-provider")  # type: ignore[arg-type]
 
 
 async def test_groq_client_without_keys_returns_configuration_fallback() -> None:

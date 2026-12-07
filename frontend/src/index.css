@@ -1,0 +1,106 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    --ink-950: 6 10 13;
+    --ink-900: 9 14 18;
+    --ink-850: 12 18 23;
+    --ink-800: 16 24 30;
+    --line: 32 44 51;
+    --mist-50: 242 246 245;
+    --mist-200: 199 209 206;
+    --mist-400: 145 161 157;
+    --mist-500: 111 127 123;
+    --signal: 245 177 66;
+    --mint: 94 234 212;
+    --danger: 248 113 113;
+  }
+
+  html {
+    @apply bg-ink-950 antialiased;
+    scrollbar-color: rgb(var(--line)) transparent;
+  }
+
+  body {
+    @apply min-h-dvh bg-ink-950 font-sans text-mist-200;
+    background-image:
+      radial-gradient(80% 55% at 100% 0%, rgb(var(--signal) / 0.055), transparent 65%),
+      radial-gradient(55% 45% at 0% 100%, rgb(var(--mint) / 0.035), transparent 70%);
+    background-attachment: fixed;
+  }
+
+  ::selection {
+    background-color: rgb(var(--signal) / 0.28);
+    color: rgb(var(--mist-50));
+  }
+
+  :focus-visible {
+    outline: 2px solid rgb(var(--signal));
+    outline-offset: 2px;
+  }
+
+  * {
+    scrollbar-width: thin;
+  }
+
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background-clip: content-box;
+    background-color: rgb(var(--line));
+  }
+
+  *::-webkit-scrollbar-track {
+    background-color: transparent;
+  }
+}
+
+@layer components {
+  .eyebrow {
+    @apply font-mono text-[0.6875rem] font-medium uppercase tracking-[0.2em] text-mist-400;
+  }
+
+  .panel {
+    @apply rounded-xl border border-line/70 bg-ink-900/70 shadow-panel backdrop-blur-sm;
+  }
+
+  .skip-link {
+    @apply sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-md focus:bg-signal focus:px-4 focus:py-2 focus:font-mono focus:text-xs focus:font-semibold focus:uppercase focus:tracking-[0.16em] focus:text-ink-950;
+  }
+}
+
+@layer utilities {
+  .bg-grid {
+    background-image:
+      linear-gradient(to right, rgb(var(--line) / 0.28) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(var(--line) / 0.28) 1px, transparent 1px);
+    background-size: 34px 34px;
+  }
+
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  .mask-fade-r {
+    mask-image: linear-gradient(to right, black 82%, transparent 100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

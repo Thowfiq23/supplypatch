@@ -7,7 +7,7 @@
 
 ## Phase 0 — Infrastructure, Schema & Runbook Knowledge Base (Days 1–2)
 
-- [ ] **T0.1 — Docker Compose & Dual-Role PostgreSQL Setup**
+- [x] **T0.1 — Docker Compose & Dual-Role PostgreSQL Setup**
   - **Model:** OpenCode (`DeepSeek V4`)
   - **Files:** `docker-compose.yml`, `docker/init-db.sql`, `backend/Dockerfile`, `frontend/Dockerfile`
   - **Scope:** `pgvector/pgvector:pg16` with healthcheck, `init-db.sql` creating `supplypatch_app` & `supplypatch_readonly` roles (`default_transaction_read_only = on`, `3000ms` timeout).
@@ -53,13 +53,13 @@
   - **Scope:** Warehouse, Inventory (computed ATP + low-stock flags), Orders CRUD/allocation with deterministic `(warehouse_id, sku_id)` row lock ordering, ledger writes, strict state-transition validation.
   - **Verify:** `make test-unit && make lint-backend && make typecheck-backend`
 
-- [ ] **T1.3 — Partner EDI Ingestion & Idempotent DLQ Replay**
+- [x] **T1.3 — Partner EDI Ingestion & Idempotent DLQ Replay**
   - **Model:** OpenCode (`DeepSeek V4`)
   - **Files:** `backend/app/schemas/dlq.py`, `backend/app/services/dlq_service.py`, `backend/app/api/v1/integrations.py`, `backend/app/api/v1/dlq.py`, `backend/tests/integration/test_dlq_replay.py`
   - **Scope:** `POST /api/v1/integrations/orders` (routes malformed payloads to `integration_dlq` + creates `INC-03` incident) and atomic `POST /api/v1/dlq/{id}/replay` preventing duplicate order creation.
   - **Verify:** `make test-int -k test_dlq_replay`
 
-- [ ] **T1.4 — Incident Service, Dual-Sink Log Emitter & Dashboard Summary**
+- [x] **T1.4 — Incident Service, Dual-Sink Log Emitter & Dashboard Summary**
   - **Model:** OpenCode (`DeepSeek V4`)
   - **Files:** `backend/app/schemas/incident.py`, `backend/app/services/incident_service.py`, `backend/app/api/v1/incidents.py`, `backend/app/api/v1/dashboard.py`
   - **Scope:** `emit_incident_log()` (redacts -> stdout structlog -> `incident_logs` table), SLA countdown fields, `/api/v1/dashboard/summary` KPI endpoint.
@@ -113,41 +113,47 @@
 
 ## Phase 4 — Transactional Dry-Run, Safe Patch Commit & RCA Export (Days 15–17)
 
-- [ ] **T4.1 — Parameterized Remediation Handlers & `SAVEPOINT` Dry-Run Engine**
+- [x] **T4.1 - Parameterized Remediation Handlers & `SAVEPOINT` Dry-Run Engine**
   - **Model:** OpenCode (`DeepSeek V4`)
   - **Files:** `backend/app/services/remediation_handlers.py`, `backend/app/services/patch_executor.py`, `backend/tests/integration/test_dry_run_rollback.py`
   - **Scope:** Typed handlers for all 5 remediation actions; `SAVEPOINT` dry-run returning `before_snapshot`, `after_snapshot`, `rows_affected`, and HMAC `approval_token` with guaranteed rollback.
   - **Verify:** `make test-int -k test_dry_run_rollback`
 
-- [ ] **T4.2 — Approved Patch Execution, Audit Log & RCA Markdown Exporter**
+- [x] **T4.2 - Approved Patch Execution, Audit Log & RCA Markdown Exporter**
   - **Model:** OpenCode (`DeepSeek V4`)
   - **Files:** `backend/app/api/v1/patches.py`, `backend/app/api/v1/audit.py`, `backend/app/services/rca_exporter.py`, `backend/tests/integration/test_apply_patch.py`
   - **Scope:** Token verification, atomic commit + `patch_audit_log` write + incident resolution, `/api/v1/incidents/{id}/rca` Markdown download, `/api/v1/audit-logs`.
   - **Verify:** `make test-int` (entire backend integration suite green).
 
+- [x] **T4.3 - Transactional Dry-Run HTTP Endpoint**
+  - **Model:** OpenCode (`DeepSeek V4`)
+  - **Files:** `backend/app/api/v1/dry_run.py`, `backend/app/main.py`, `backend/tests/unit/test_dry_run_api.py`, `backend/tests/integration/test_dry_run_api.py`
+  - **Scope:** Expose `POST /api/v1/incidents/{id}/dry-run` over the T4.1 `SAVEPOINT` engine, returning the rolled-back before/after diff, affected row count, and a 10-minute HMAC `approval_token` bound to the incident, triage run, action, targets, and parameters.
+  - **Verify:** `pytest -q tests/unit tests/integration/test_dry_run_api.py`
+
 ---
 
 ## Phase 5 — Operations Control Tower UI & Demo Polish (Days 18–24)
 
-- [ ] **T5.1 — Frontend Scaffold, Strict API Types & NOC Layout Shell**
+- [x] **T5.1 — Frontend Scaffold, Strict API Types & NOC Layout Shell**
   - **Model:** OpenCode (`DeepSeek V4`)
   - **Files:** `frontend/vite.config.ts`, `frontend/tailwind.config.js`, `frontend/src/types/api.ts`, `frontend/src/api/client.ts`, `frontend/src/components/Layout.tsx`
   - **Scope:** Dark-theme NOC sidebar navigation, TanStack Query provider, typed fetch client propagating `X-Correlation-ID` and parsing backend error envelopes.
   - **Verify:** `make lint-frontend && make typecheck-frontend`
 
-- [ ] **T5.2 — Control Tower Dashboard & Chaos Lab Pages**
+- [x] **T5.2 — Control Tower Dashboard & Chaos Lab Pages**
   - **Model:** OpenCode (`DeepSeek V4`)
   - **Files:** `frontend/src/pages/ControlTower.tsx`, `frontend/src/pages/ChaosLab.tsx`, `frontend/src/components/IncidentQueue.tsx`, `frontend/src/components/InventoryTable.tsx`, `frontend/src/components/__tests__/IncidentQueue.test.tsx`, `frontend/src/pages/__tests__/ChaosLab.test.tsx`
   - **Scope:** KPI cards, live SLA countdown badges, Warehouse ATP table with negative/low-stock highlights, 5 Chaos Lab trigger cards + Reset Sandbox button.
   - **Verify:** `make test-frontend && make typecheck-frontend`
 
-- [ ] **T5.3 — Triage Console, Dry-Run Diff Viewer & RCA Export Drawer**
+- [x] **T5.3 — Triage Console, Dry-Run Diff Viewer & RCA Export Drawer**
   - **Model:** OpenCode (`DeepSeek V4`) -> Visual audit with **Nemotron 3.5 Super VL**
   - **Files:** `frontend/src/pages/TriageConsole.tsx`, `frontend/src/components/DryRunDiffViewer.tsx`, `frontend/src/components/LogViewer.tsx`, `frontend/src/components/RcaDrawer.tsx`, `frontend/src/components/__tests__/DryRunDiffViewer.test.tsx`
   - **Scope:** Split-pane console: 5-node progress stepper, filterable JSON log timeline, SQL diagnostic tables, Blast Radius card, cited SOP accordion, side-by-side Before/After Dry-Run diff table, disabled-until-dryrun **Approve & Apply** button, Copy/Download RCA Markdown drawer.
   - **Verify:** `make test-frontend` + screenshot audit via Nemotron 3.5 Super VL.
 
-- [ ] **T5.4 — DLQ Inspector, Runbooks Browser, Audit Log & Executive `README.md`**
+- [x] **T5.4 — DLQ Inspector, Runbooks Browser, Audit Log & Executive `README.md`**
   - **Model:** OpenCode (`DeepSeek V4`) -> Final visual & doc audit with **Nemotron 3.5 Super VL**
   - **Files:** `frontend/src/pages/DlqInspector.tsx`, `frontend/src/pages/Runbooks.tsx`, `frontend/src/pages/AuditLog.tsx`, `README.md`
   - **Scope:** JSON payload patch editor + Replay action for DLQ, live hybrid search UI for SOP runbooks, immutable Audit Log viewer, and portfolio-ready `README.md` with architecture diagram, setup steps, and 5-minute demo walkthrough.
